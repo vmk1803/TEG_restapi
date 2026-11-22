@@ -23,7 +23,7 @@ async function sendChatCompletionRequest(
       model: config.model,
       messages,
       temperature: 0,
-      max_tokens: 300,
+      max_tokens: 1000,
       response_format: { type: "json_object" }
     }),
     signal
@@ -55,7 +55,6 @@ async function sendChatCompletionRequest(
  */
 export async function groqChatCompletion(config: GroqConfig, messages: ChatMessage[]): Promise<string> {
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-
   try {
     return await sendChatCompletionRequest(config, messages, signal);
   } catch (error) {

@@ -33,7 +33,7 @@ spentDate
 
 category
 - Exactly one code from the allowed list below. Never invent a code or return a name instead of a code.
-- Pick the closest match for what was bought.
+- Pick the closest match for what was bought. Atleast the expense should be tagged into one of the user's budget categories, Utilities or Miscellaneous or something generic from the list but not null.
 
 description
 - A short label of 2 to 6 words saying what was bought and, if mentioned, where. Example: "Coffee at Starbucks".
