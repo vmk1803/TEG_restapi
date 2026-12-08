@@ -19,7 +19,9 @@ Required in `.env` (validated by [src/config/env.ts](src/config/env.ts)): `PORT`
 
 Optional, for Smart Add AI parsing: `GROQ_API_KEY`, `GROQ_API_URL` (default Groq chat completions), `GROQ_API_MODEL` (default `llama-3.3-70b-versatile`). Without the key the app still starts and `POST /api/expenses/parse` returns an empty result. `server.ts` passes them to `createApp` as `config.groq`; services never import `env.ts` directly.
 
-Runtime expects an existing MySQL database — the app auto-creates tables on startup but does not create the database itself.
+Runtime expects an existing MySQL database (the README uses `track_expenses_grow`). The app auto-creates tables on startup but does not create the database itself. Default port is 4000.
+
+**CORS** is hard-coded in [src/app.ts](src/app.ts) to `origin: "http://localhost:3002"` with `credentials: true`. The refresh-token cookie only works cross-origin because of this. If the frontend runs on another origin, change it here. The `Dockerfile` is an unfinished stub: it never runs `npm install` or a build.
 
 ## Architecture
 
@@ -34,7 +36,16 @@ The codebase is a small Express 5 + TypeScript API following a strict three-laye
 
 Composition happens once in [src/app.ts](src/app.ts). `createApp(config, dependencies)` accepts optional repository overrides — tests pass in-memory repos via `dependencies`, runtime falls back to MySQL repos built from the pool. This DI seam is why the test suite runs without a live MySQL.
 
-DB schema is auto-created at startup by `ensureDatabaseSchema` in [src/db/mysql.ts](src/db/mysql.ts) — when changing schema you must update three places together: the `CREATE TABLE` SQL there, the MySQL repository implementation, and the in-memory repository.
+DB schema is auto-created at startup by `ensureDatabaseSchema` in [src/db/mysql.ts](src/db/mysql.ts). When changing schema, update three places together: the `CREATE TABLE` SQL there, the MySQL repository implementation, and the in-memory repository.
+
+### Modules outside the store pattern
+
+Most modules follow Routes → Service → Store. These don't:
+
+- **overview:** a service only. It composes the income and expense stores to compute the summary for `GET /api/overview`.
+- **personalization:** a static budget-rule catalog (`personalization.catalog.ts`) served at `GET /api/personalization/rule-catalog`. Nothing is persisted. The frontend keeps the user's profile in localStorage.
+- **smart-add:** `POST /api/expenses/parse` sends one sentence to Groq through `groq.client.ts` (global `fetch`), using the prompt in [src/config/prompts/smart-add.prompt.ts](src/config/prompts/smart-add.prompt.ts). It reads the user's active income plan so the categories match it. With no `GROQ_API_KEY` it still answers 200 with empty fields. Its router is mounted **before** `/api/expenses` in [src/routes.ts](src/routes.ts) so the expense router doesn't capture `/parse`. Keep that order.
+- **recurring:** monthly expense templates. [src/jobs/recurring-expenses-job.ts](src/jobs/recurring-expenses-job.ts) creates the month's expenses (dated the 1st, de-duplicated by `findByRecurringAndDate`). [src/server.ts](src/server.ts) runs it once at startup as a catch-up, then by `node-cron` at `5 0 1 * *`. The cron lives in `server.ts`, not in `createApp`, so tests never schedule it.
 
 ## Auth model
 
@@ -59,14 +70,21 @@ Roles (`USER`, `ADMIN`) live in [user.types.ts](src/modules/users/user.types.ts)
 
 - **Never return `passwordHash`** — use the `toSafeUser()` helper.
 - **Validate writes with Zod** before any business logic; password rules live in `auth.schemas.ts`.
-- **Mirror the module shape** when adding a new resource: `*.types.ts`, `*.store.ts`, `*.repository.ts`, `in-memory-*.repository.ts`, `*.schemas.ts`, `*.service.ts`, `*.routes.ts`, then build the service in `src/app.ts` and mount its router in [src/routes.ts](src/routes.ts).
+- **Mirror the module shape** when adding a new resource: `*.types.ts`, `*.store.ts`, `*.repository.ts`, `in-memory-*.repository.ts`, `*.schemas.ts`, `*.service.ts`, `*.routes.ts`. Then:
+  - Build the service in `src/app.ts`, adding the repository to `AppDependencies`.
+  - Add the service to `RouteDependencies` and mount its router in [src/routes.ts](src/routes.ts).
+  - Add the in-memory repository to `createTestApp`.
 - **App code is camelCase, DB columns are snake_case** — the mapping happens in the MySQL repository.
 - Errors thrown as `HttpError(status, message, code?)` ([src/lib/http-error.ts](src/lib/http-error.ts)); `ZodError` and `HttpError` are converted to JSON by [error-handler.ts](src/middleware/error-handler.ts), everything else becomes 500.
 - **Error response shape**: `{ code?, message, ... }`. Auth errors carry a stable `code` from [src/modules/auth/auth.error-codes.ts](src/modules/auth/auth.error-codes.ts) (`LOGGED_IN_ELSEWHERE`, `UNKNOWN_REFRESH_TOKEN`, `INVALID_CREDENTIALS`, etc.) — frontend should switch on `code`, not message text. Zod failures emit `code: "VALIDATION_FAILED"` plus an `issues[]` array. Unhandled errors emit `code: "INTERNAL_ERROR"`. Non-auth `HttpError`s currently omit `code` (frontend disambiguates via HTTP status).
 
 ## Tests
 
-Vitest + Supertest. Integration tests live next to `src/` (e.g. [src/auth.integration.test.ts](src/auth.integration.test.ts)) and exercise the real Express app with in-memory repositories injected through `createApp`. Tests must not require MySQL — if a behavior can only be tested against the real DB, write a targeted test for it rather than forcing the whole suite to need MySQL.
+Vitest + Supertest. Test files sit directly in `src/` (e.g. [src/auth.integration.test.ts](src/auth.integration.test.ts)) and exercise the real Express app.
+
+- **Building the app:** use `createTestApp()` from [src/test-support/create-test-app.ts](src/test-support/create-test-app.ts). It calls `createApp` with fresh in-memory repositories for every store. When you add a new store, register its in-memory implementation there, not in each test file.
+- **Groq calls:** Smart Add tests stub global `fetch` with `vi.stubGlobal("fetch", …)` and pass a fake `groq` config through `createTestApp({ groq: ... })`.
+- **No MySQL:** tests must not require MySQL. If a behavior can only be tested against the real DB, write a targeted test for it rather than forcing the whole suite to need MySQL.
 
 ## Deeper reference
 
