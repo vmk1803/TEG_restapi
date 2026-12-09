@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+> **Legacy.** This API has been moved into the Next.js app in `../Track Expenses & Grow - Frontend` (route handlers in `src/app/api`, Prisma on Postgres, NextAuth with Google sign-in). The frontend no longer calls this server. Don't add features here; make changes in the Next.js app instead. This repo is kept for reference until it's archived. See `../api-to-nextjs-migration-plan.md`.
+
 ## Commands
 
 - `npm run dev` — start the API with `tsx watch src/server.ts`
