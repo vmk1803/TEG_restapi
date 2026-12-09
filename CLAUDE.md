@@ -21,7 +21,7 @@ Optional, for Smart Add AI parsing: `GROQ_API_KEY`, `GROQ_API_URL` (default Groq
 
 Runtime expects an existing MySQL database (the README uses `track_expenses_grow`). The app auto-creates tables on startup but does not create the database itself. Default port is 4000.
 
-**CORS** is hard-coded in [src/app.ts](src/app.ts) to `origin: "http://localhost:3002"` with `credentials: true`. The refresh-token cookie only works cross-origin because of this. If the frontend runs on another origin, change it here. The `Dockerfile` is an unfinished stub: it never runs `npm install` or a build.
+**CORS** is set in [src/app.ts](src/app.ts) with `credentials: true`. Outside production it accepts any `http://localhost:<port>` origin; in production only `http://localhost:3002`. The refresh-token cookie only works cross-origin because of this. The `Dockerfile` is an unfinished stub: it never runs `npm install` or a build.
 
 ## Architecture
 

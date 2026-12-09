@@ -107,8 +107,9 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
   };
 
   const app = express();
+  // Outside production, accept the web app from any localhost port (3002, 3004, ...).
   app.use(cors({
-    origin: "http://localhost:3002",
+    origin: config.nodeEnv === "production" ? "http://localhost:3002" : /^http:\/\/localhost:\d+$/,
     credentials: true
   }));
   app.use(helmet());
